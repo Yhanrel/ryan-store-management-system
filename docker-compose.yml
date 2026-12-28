@@ -1,0 +1,44 @@
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ryan_store_api
+      MYSQL_USER: ryan_store_api
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./database/sample_data.sql:/sample_data.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build: ./backend-fastapi
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      RYAN_DB_HOST: db
+      RYAN_DB_NAME: ryan_store_api
+      RYAN_DB_USER: ryan_store_api
+      RYAN_DB_PASSWORD: ${DB_PASSWORD}
+      RYAN_JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      RYAN_CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
+    ports:
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: php:8.3-apache
+    volumes:
+      - ./frontend:/var/www/html:ro
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - api
+
+volumes:
+  db_data:
